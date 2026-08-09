@@ -1,0 +1,91 @@
+; This file is the hand-written SOURCE for a generated file:
+; `lib/scry/graph/grammar/compiled.ex` (`Scry.Graph.Grammar.Compiled`,
+; what `Scry.Graph.parse/1` actually runs queries through) is produced
+; from this file (merged with core's own grammar) by `priv/gen/
+; generate_compiled_grammar.exs` -- after editing anything below, run
+; `mix run priv/gen/generate_compiled_grammar.exs` and re-run the test
+; suite; never hand-edit the generated file itself.
+;
+; scry_graph's own grammar fragment (impl_spec.md §4) -- fills core's
+; `body_item_ep1` extension point only (no `select_ep1a` fill this
+; round) with lang_spec.md §8.1's `VIA <edge> [modifiers] { <body> }`
+; (an EP1(b) block-opening construct) and `PATH` (an EP1(d) "value
+; pseudo-field," meaningful only inside a `VIA` body). `VIA`'s own
+; shape is the exact one `Scry.Core.GrammarComposeTest`'s own
+; `@graph_like_fragment` fixture already validated (`body_item_ep1 :=
+; KW_VIA edge:path LBRACE inner:body_list RBRACE`) -- this is the first
+; real, shipped package to fill it for real, not a fixture standing in
+; for one.
+;
+; `@root`/`@grammar` are both required pragmas per the Aether guide,
+; but both are discarded once merged with core. `@root body_item_ep1`
+; here only satisfies Aether's own eager per-file `@root` validation --
+; `Scry.Graph.Grammar.compile/0` never runs `Grammar.Analysis.run/1` on
+; this fragment standalone, only on the merged whole.
+@grammar "scry_graph"
+@root body_item_ep1
+@case_insensitive
+@skip TRIVIA
+
+; Structurally identical to core's own (priv/grammar.aether in
+; scry_core) -- required locally to satisfy Aether's eager per-file
+; `@skip` validation, discarded at merge time in favor of core's own
+; copy (Scry.Core.GrammarCompose's own moduledoc has the full "why").
+COMMENT := "#" (!"\n" .)*
+TRIVIA  := (SPACE | COMMENT)*
+
+; `path`/`INTEGER`/`MINUS`/`LBRACE`/`RBRACE`/`body_list` are all core's
+; own, left as *dangling* references here, not local redeclarations --
+; the same technique `scry_time_series`/`scry_document` already use for
+; `DURATION`/`DATE`/`field_name`. `where_clause`/`distinct_clause`/
+; `order_by_clause`/`limit_clause` are likewise core's own real
+; productions (`WHERE <predicate>`, `DISTINCT`, `ORDER BY ...`,
+; `LIMIT <n> [OFFSET <n>]`) -- reused verbatim, not reimplemented, since
+; `via`'s own modifier chain shares this exact syntax with core's own
+; `select` (lang_spec.md §8.1: "same rule as §6"). `group by`/`having`/
+; an EP1(a) modifier (`last`/`deep`) deliberately do NOT apply to `via`
+; itself (lang_spec.md's own §8.1 prose says so directly) -- only
+; `WHERE`/`DISTINCT`/`ORDER BY`/`LIMIT` are referenced here.
+;
+; `Scry.Graph.Actions`' own `via_item` handler tags the result `{:via,
+; edge, opts, body}`, `opts` a plain map of every modifier below
+; (`shortest`/`backward`/`hops`/`where`/`distinct`/`order_bys`/`limit`/
+; `offset`) -- `Scry.Graph.Executor` (not `Scry.Core.Executor`, which
+; stays completely unaware `VIA` exists at all) is what actually
+; interprets this: a real, bounded-depth graph traversal, not
+; something any plain `Scry.Core.EngineBehaviour` engine could execute
+; unassisted (no existing engine has any notion of edges/adjacency at
+; all -- confirmed before writing this fragment, not assumed).
+body_item_ep1 := via_item | path_item
+
+; Bare (unnamed) optional references, not `name:rule?` -- confirmed
+; empirically, not assumed, that Aether's own absence representation
+; genuinely differs between the two: a bare `rule?` correctly omits its
+; own auto-derived-name key from `captures` when it doesn't match
+; (`Map.fetch` -> `:error`, exactly what `Scry.Core.Actions`' own
+; `select` handler relies on for its identically-shaped `where_clause?`/
+; `distinct_clause?`/etc.), while an explicitly-renamed `name:rule?`
+; instead leaves the key present with a literal empty-text match
+; (`{:text, ""}`) when absent -- a real difference found by tracing a
+; live crash, not a documented Aether behavior.
+via_item := KW_VIA edge:path
+            shortest_clause? backward_clause? hops_clause?
+            where_clause? distinct_clause? order_by_clause? limit_clause?
+            LBRACE inner:body_list RBRACE
+
+; `PATH` -- lang_spec.md §8.1's EP1(d) "value pseudo-field," a bare
+; keyword with no arguments (the same shape `DEEP` has, `scry_document`'s
+; own precedent) -- meaningful only inside an enclosing `VIA` body;
+; `Scry.Graph.Executor` returns a clear error if it's ever used outside
+; one, rather than silently resolving to nothing.
+path_item := KW_PATH
+
+shortest_clause := KW_SHORTEST
+backward_clause := KW_BACKWARD
+hops_clause := KW_HOPS from:INTEGER MINUS to:INTEGER
+
+KW_VIA := "via"
+KW_PATH := "path"
+KW_SHORTEST := "shortest"
+KW_BACKWARD := "backward"
+KW_HOPS := "hops"
