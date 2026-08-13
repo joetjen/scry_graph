@@ -17,7 +17,23 @@ defmodule Scry.Graph.Executor do
     * The top-level query is ordinary -- `source`/`WHERE`/`ORDER BY`/
       `LIMIT`/plain fields delegate entirely to `Scry.Core.QueryOps.
       run_flat/3`, exactly like any other engine. No graph-specific
-      logic runs until a `VIA`/`PATH` body item is actually found.
+      logic runs until a `VIA`/`PATH` body item, or a nested `%Scry.
+      Core.Query{}` (Scry's own `JOIN` equivalent), is actually found.
+    * A nested `%Scry.Core.Query{}` body item is the one shape `run_flat/3`
+      genuinely cannot resolve at all (confirmed via a real
+      `FunctionClauseError`, not assumed; `Scry.Core.QueryOps.
+      resolve_correlated_nested/5`'s own moduledoc has the full story),
+      found via the identical gap already fixed in `scry_document`'s own,
+      structurally identical executor. Fixed via `resolve_correlated_nested/5`,
+      called with a `fetch_fn` that recurses back into this module's own
+      `run/3` (so a nested `SELECT` may itself contain another nested
+      `SELECT`, or this package's own `VIA`/`PATH`, fully recursively).
+      Correlation always resolves against the *original, top-level*
+      query's own source name, even when this recurses into a `VIA`'s
+      own inner body -- correlating to anything else from inside a
+      `VIA`'s own nested body is a real, stated scope limit (lang_spec.md/
+      impl_spec.md define no correlation semantics for that position at
+      all), not silently wrong.
     * `VIA <edge> [modifiers] { body }`: reads the current row's own
       `"id"` field (required on every node -- `Scry.Graph.Conn`'s own
       moduledoc has the full reasoning), enumerates every *simple*
@@ -89,22 +105,23 @@ defmodule Scry.Graph.Executor do
     {:error, {:unsupported, :combined_query}}
   end
 
-  def run(%Query{} = query, %Conn{nodes: nodes, edges: edges}, params) do
+  def run(%Query{} = query, %Conn{nodes: nodes, edges: edges} = conn, params) do
     with {:ok, rows} <- fetch_source(nodes, query.source) do
-      if has_pseudo_items?(query.select) do
-        run_with_pseudo_items(query, rows, nodes, edges, params)
+      if special_items?(query.select) do
+        run_with_special_items(query, rows, nodes, edges, conn, params)
       else
-        # No VIA/PATH anywhere in this query's own top-level select --
-        # nothing graph-specific to do. Delegating wholesale, unmodified
-        # query included, is the correctness-critical path here:
-        # GROUP BY/aggregation only works correctly when `run_flat/3`
-        # sees every row belonging to a group *at once* -- the marker-
-        # per-row technique `run_with_pseudo_items/5` needs is only
-        # ever safe for a non-grouped, row-for-row correspondence
-        # (confirmed by a real, caught-by-test regression: an ordinary
-        # `GROUP BY` with no pseudo items at all silently miscounted
-        # under the marker path, since it necessarily processes one row
-        # at a time and never lets `run_flat/3` see the whole group).
+        # Neither VIA/PATH nor a nested SELECT anywhere in this query's
+        # own top-level select -- nothing graph-specific to do.
+        # Delegating wholesale, unmodified query included, is the
+        # correctness-critical path here: GROUP BY/aggregation only
+        # works correctly when `run_flat/3` sees every row belonging
+        # to a group *at once* -- the marker-per-row technique
+        # `run_with_special_items/6` needs is only ever safe for a
+        # non-grouped, row-for-row correspondence (confirmed by a
+        # real, caught-by-test regression: an ordinary `GROUP BY` with
+        # no special items at all silently miscounted under the marker
+        # path, since it necessarily processes one row at a time and
+        # never lets `run_flat/3` see the whole group).
         with {:ok, enumerable} <- QueryOps.run_flat(rows, query, params) do
           {:ok, Cursor.new(enumerable)}
         end
@@ -112,12 +129,13 @@ defmodule Scry.Graph.Executor do
     end
   end
 
-  defp run_with_pseudo_items(query, rows, nodes, edges, params) do
+  defp run_with_special_items(query, rows, nodes, edges, conn, params) do
     with :ok <- validate_no_grouping(query),
          {:ok, ordered_rows} <- order_and_limit(rows, query, params) do
       id_index = build_id_index(nodes)
+      own_name = List.last(query.source)
 
-      case project_all(ordered_rows, query.select, id_index, edges) do
+      case project_all(ordered_rows, query.select, id_index, edges, conn, own_name, params) do
         {:ok, projected} -> {:ok, Cursor.new(projected)}
         {:error, _reason} = error -> error
       end
@@ -127,10 +145,17 @@ defmodule Scry.Graph.Executor do
   defp validate_no_grouping(%Query{group_bys: []}), do: :ok
   defp validate_no_grouping(_query), do: {:error, {:unsupported, :via_with_group_by}}
 
-  defp has_pseudo_items?(body_items) do
+  # A bare nested `%Scry.Core.Query{}` body item needs the identical
+  # per-row marker path `VIA`/`PATH` do -- `run_flat/3` cannot resolve
+  # one at all (`Scry.Core.QueryOps.resolve_correlated_nested/5`'s own
+  # moduledoc has the full "confirmed via a real FunctionClauseError"
+  # story; found via the identical gap already fixed in `scry_document`'s
+  # own, structurally identical executor).
+  defp special_items?(body_items) do
     Enum.any?(body_items, fn
       {:variant, {:via, _edge, _opts, _body}} -> true
       {:variant, :path} -> true
+      %Query{} -> true
       _other -> false
     end)
   end
@@ -170,9 +195,11 @@ defmodule Scry.Graph.Executor do
     end
   end
 
-  defp project_all(rows, select, id_index, edges) do
+  defp project_all(rows, select, id_index, edges, conn, own_name, params) do
     rows
-    |> Enum.map(fn row -> project_body(row, select, id_index, edges, nil) end)
+    |> Enum.map(fn row ->
+      project_body(row, select, id_index, edges, nil, conn, own_name, params)
+    end)
     |> Enum.split_with(&match?({:error, _}, &1))
     |> case do
       {[], oks} -> {:ok, Enum.map(oks, fn {:ok, row} -> row end)}
@@ -180,19 +207,29 @@ defmodule Scry.Graph.Executor do
     end
   end
 
-  # Projects one row against `body` -- plain fields/nested SELECTs/etc.
-  # delegate to `Scry.Core.QueryOps.run_flat/3` (this package
-  # contributes no ordinary body-item evaluation of its own); `VIA`
-  # items resolve recursively through this same function, one hop
-  # relative to `row`; a bare `PATH` resolves against `path_rows` (the
-  # enclosing `VIA`'s own accumulated path, or an error if there is
-  # none).
-  defp project_body(row, body, id_index, edges, path_rows) do
+  # Projects one row against `body` -- plain fields delegate to `Scry.
+  # Core.QueryOps.run_flat/3` (this package contributes no ordinary
+  # body-item evaluation of its own), a nested `%Scry.Core.Query{}`
+  # body item resolves via `Scry.Core.QueryOps.resolve_correlated_nested/5`
+  # (that function's own moduledoc has the full "why `run_flat/3` alone
+  # can't do this" story), `VIA` items resolve recursively through this
+  # same function, one hop relative to `row`, and a bare `PATH` resolves
+  # against `path_rows` (the enclosing `VIA`'s own accumulated path, or
+  # an error if there is none). `own_name` is always the *original,
+  # top-level* query's own source name, unchanged as this recurses into
+  # a `VIA`'s own inner body -- correlating a nested `SELECT` inside a
+  # `VIA` body to anything other than the top-level source is a real,
+  # stated scope limit (lang_spec.md/impl_spec.md define no correlation
+  # semantics for that position at all), the same limit `scry_document`'s
+  # own identical fix already states for `PARENT`/`SIBLINGS`/`ANCESTORS`.
+  defp project_body(row, body, id_index, edges, path_rows, conn, own_name, params) do
     {ordinary, has_path?, via_items} = partition_body(body)
+    {nested_items, flat_select} = Enum.split_with(ordinary, &is_struct(&1, Query))
 
-    with {:ok, base} <- project_ordinary(row, ordinary),
-         {:ok, with_path} <- add_path(base, has_path?, path_rows) do
-      add_via_results(with_path, via_items, row, id_index, edges)
+    with {:ok, base} <- project_ordinary(row, flat_select, params),
+         {:ok, with_nested} <- add_nested_results(base, nested_items, row, conn, own_name, params),
+         {:ok, with_path} <- add_path(with_nested, has_path?, path_rows) do
+      add_via_results(with_path, via_items, row, id_index, edges, conn, own_name, params)
     end
   end
 
@@ -209,32 +246,51 @@ defmodule Scry.Graph.Executor do
     end)
   end
 
+  defp add_nested_results(base, [], _row, _conn, _own_name, _params), do: {:ok, base}
+
+  defp add_nested_results(base, nested_items, row, conn, own_name, params) do
+    Enum.reduce_while(nested_items, {:ok, base}, fn nested, {:ok, acc} ->
+      fetch_fn = fn q, p ->
+        with {:ok, cursor} <- run(q, conn, p) do
+          {:ok, Cursor.to_list(cursor)}
+        end
+      end
+
+      case QueryOps.resolve_correlated_nested(nested, row, own_name, params, fetch_fn) do
+        {:ok, rows} -> {:cont, {:ok, Map.put(acc, List.last(nested.source), rows)}}
+        {:error, _} = err -> {:halt, err}
+      end
+    end)
+  end
+
   defp add_path(base, false, _path_rows), do: {:ok, base}
   defp add_path(_base, true, nil), do: {:error, {:unsupported, :path_outside_via}}
   defp add_path(base, true, path_rows), do: {:ok, Map.put(base, "path", path_rows)}
 
-  defp add_via_results(base, [], _row, _id_index, _edges), do: {:ok, base}
+  defp add_via_results(base, [], _row, _id_index, _edges, _conn, _own_name, _params),
+    do: {:ok, base}
 
-  defp add_via_results(base, [{edge, opts, inner}], row, id_index, edges) do
-    with {:ok, results} <- resolve_via(row, edge, opts, inner, id_index, edges) do
+  defp add_via_results(base, [{edge, opts, inner}], row, id_index, edges, conn, own_name, params) do
+    with {:ok, results} <-
+           resolve_via(row, edge, opts, inner, id_index, edges, conn, own_name, params) do
       {:ok, Map.put(base, "via", results)}
     end
   end
 
-  defp add_via_results(base, via_items, row, id_index, edges) do
+  defp add_via_results(base, via_items, row, id_index, edges, conn, own_name, params) do
     via_items
     |> Enum.with_index(1)
     |> Enum.reduce_while({:ok, base}, fn {{edge, opts, inner}, idx}, {:ok, acc} ->
-      case resolve_via(row, edge, opts, inner, id_index, edges) do
+      case resolve_via(row, edge, opts, inner, id_index, edges, conn, own_name, params) do
         {:ok, results} -> {:cont, {:ok, Map.put(acc, "via_#{idx}", results)}}
         {:error, _reason} = error -> {:halt, error}
       end
     end)
   end
 
-  defp project_ordinary(_row, []), do: {:ok, %{}}
+  defp project_ordinary(_row, [], _params), do: {:ok, %{}}
 
-  defp project_ordinary(row, select) do
+  defp project_ordinary(row, select, params) do
     flat_query = %Query{
       source: nil,
       wheres: [],
@@ -252,7 +308,7 @@ defmodule Scry.Graph.Executor do
       type_decls: %{}
     }
 
-    case QueryOps.run_flat([row], flat_query, %{}) do
+    case QueryOps.run_flat([row], flat_query, params) do
       {:ok, enumerable} ->
         case Enum.to_list(enumerable) do
           [projected] -> {:ok, projected}
@@ -264,7 +320,7 @@ defmodule Scry.Graph.Executor do
     end
   end
 
-  defp resolve_via(row, edge, opts, inner_body, id_index, edges) do
+  defp resolve_via(row, edge, opts, inner_body, id_index, edges, conn, own_name, params) do
     with {:ok, start_id} <- fetch_id(row) do
       # `edge` comes from the grammar's own `edge:path` capture, so
       # it's always a `[String.t(), ...]` (`path`'s own evaluated
@@ -279,11 +335,21 @@ defmodule Scry.Graph.Executor do
       all_paths = enumerate_paths(adjacency, edge_name, start_id, from, to)
       candidate_paths = if opts.shortest, do: keep_shortest(all_paths), else: all_paths
 
-      with {:ok, ordered_paths} <- filter_and_order_paths(candidate_paths, opts, id_index) do
+      with {:ok, ordered_paths} <- filter_and_order_paths(candidate_paths, opts, id_index, params) do
         projected =
           Enum.map(ordered_paths, fn path_ids ->
             path_rows = Enum.map(path_ids, fn id -> elem(Map.fetch!(id_index, id), 1) end)
-            project_body(List.last(path_rows), inner_body, id_index, edges, path_rows)
+
+            project_body(
+              List.last(path_rows),
+              inner_body,
+              id_index,
+              edges,
+              path_rows,
+              conn,
+              own_name,
+              params
+            )
           end)
 
         case Enum.split_with(projected, &match?({:error, _}, &1)) do
@@ -361,7 +427,7 @@ defmodule Scry.Graph.Executor do
   # `order_and_limit/3` above uses. `DISTINCT`/`LIMIT`/`OFFSET` are
   # deliberately not folded in here -- see this module's own moduledoc
   # for why they apply post-projection instead.
-  defp filter_and_order_paths(paths, opts, id_index) do
+  defp filter_and_order_paths(paths, opts, id_index, params) do
     indexed = Enum.with_index(paths)
     lookup = Map.new(indexed, fn {path, idx} -> {idx, path} end)
 
@@ -389,7 +455,7 @@ defmodule Scry.Graph.Executor do
       type_decls: %{}
     }
 
-    with {:ok, enumerable} <- QueryOps.run_flat(tagged_rows, query, %{}) do
+    with {:ok, enumerable} <- QueryOps.run_flat(tagged_rows, query, params) do
       ordered =
         enumerable
         |> Enum.to_list()

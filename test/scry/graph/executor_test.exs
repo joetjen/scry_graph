@@ -286,6 +286,59 @@ defmodule Scry.Graph.ExecutorTest do
     end
   end
 
+  describe "a nested SELECT (relational correlation), a real gap found building scry_docgraph" do
+    setup do
+      %{
+        conn:
+          Conn.new(
+            Map.put(fixture_conn().nodes, ["posts"], [
+              %{"id" => "p1", "author_id" => "alice", "title" => "Post One"},
+              %{"id" => "p2", "author_id" => "bob", "title" => "Post Two"}
+            ]),
+            fixture_conn().edges
+          )
+      }
+    end
+
+    test "resolves correctly with no VIA/PATH in the same body at all", %{conn: conn} do
+      rows =
+        run!(
+          conn,
+          "SELECT Person ORDER BY id { name, SELECT posts WHERE author_id = Person.id { title } }"
+        )
+
+      assert rows == [
+               %{"name" => "Alice", "posts" => [%{"title" => "Post One"}]},
+               %{"name" => "Bob", "posts" => [%{"title" => "Post Two"}]},
+               %{"name" => "Carol", "posts" => []},
+               %{"name" => "Dave", "posts" => []}
+             ]
+    end
+
+    test "composes correctly alongside VIA, in the same body", %{conn: conn} do
+      rows =
+        run!(
+          conn,
+          "SELECT Person WHERE name = \"Alice\" { name, via knows { name }, SELECT posts WHERE author_id = Person.id { title } }"
+        )
+
+      assert [%{"name" => "Alice", "posts" => [%{"title" => "Post One"}], "via" => via}] = rows
+      assert Enum.map(via, & &1["name"]) |> Enum.sort() == ["Bob", "Dave"]
+    end
+
+    test "a nested SELECT combined with GROUP BY is declined explicitly, not silently miscounted",
+         %{
+           conn: conn
+         } do
+      {:ok, query} =
+        Scry.Graph.parse(
+          "SELECT Person GROUP BY name { name, SELECT posts WHERE author_id = Person.id { title } }"
+        )
+
+      assert {:error, {:unsupported, :via_with_group_by}} = Executor.run(query, conn)
+    end
+  end
+
   describe "scope limits, stated as clear errors rather than undefined behavior" do
     test "a VIA/PATH alongside GROUP BY is declined explicitly" do
       {:ok, query} =
