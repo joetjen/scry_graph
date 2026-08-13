@@ -40,7 +40,27 @@ defmodule Scry.Graph.GrammarParityTest do
      }
      """},
     {"block comment (via a commented-out WITH decl) before a VIA query",
-     ";with x = SELECT y { z }\nSELECT users { via knows { id } }"}
+     ";with x = SELECT y { z }\nSELECT users { via knows { id } }"},
+    {"newline-only body_list separator (no comma) inside a VIA body -- scry_core's new right-recursive body_list/body_list_tail shape",
+     ~s"""
+     SELECT users {
+       via knows {
+         id
+         name
+       }
+     }
+     """},
+    {"newline-only body_list separator inside a VIA nested inside a VIA -- the exact EP1(b) composition core's own GrammarComposeTest uses as its worked example",
+     ~s"""
+     SELECT users {
+       via knows {
+         via likes {
+           id
+           name
+         }
+       }
+     }
+     """}
   ]
 
   for {label, query} <- @queries do

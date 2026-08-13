@@ -67,7 +67,7 @@ defmodule Scry.GraphTest do
                Scry.Graph.parse("SELECT users { via knows ORDER BY age DESC { id } }")
 
       assert {:variant, {:via, ["knows"], opts, _}} = hd(q.select)
-      assert opts.order_bys == [{["age"], :desc}]
+      assert opts.order_bys == [{{:field, ["age"]}, :desc}]
     end
 
     test "LIMIT [OFFSET] alone -- core's own real limit grammar, reused verbatim" do
@@ -93,7 +93,7 @@ defmodule Scry.GraphTest do
                hops: {1, 3},
                where: {:cmp, :gt, ["age"], 1},
                distinct: true,
-               order_bys: [{["age"], :asc}],
+               order_bys: [{{:field, ["age"]}, :asc}],
                limit: 2,
                offset: 1
              }

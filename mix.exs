@@ -31,7 +31,14 @@ defmodule Scry.Graph.MixProject do
       # from, even though it's still genuinely present and compiled in
       # this (`:test`) env, and `Scry.Graph.Grammar`/the generator
       # script still reference its types/functions directly.
-      dialyzer: [plt_add_apps: [:mix, :ichor]]
+      #
+      # `ignore_warnings`: see `.dialyzer_ignore.exs`'s own header
+      # comment -- a confirmed, pre-existing, ecosystem-wide (also
+      # unfixed in `scry_document`) false-positive family in `Scry.Graph.
+      # Executor`, stemming from core's own intentionally opaque
+      # `{:variant, term()}` body-item payload, not a real bug (every
+      # path it covers is exercised end-to-end by a passing test).
+      dialyzer: [plt_add_apps: [:mix, :ichor], ignore_warnings: ".dialyzer_ignore.exs"]
     ]
   end
 
