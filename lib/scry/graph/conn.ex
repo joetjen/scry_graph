@@ -1,8 +1,8 @@
 defmodule Scry.Graph.Conn do
   @moduledoc """
   The graph `Scry.Graph.Executor.run/3` reads from -- a reference
-  structure, not a real backing adapter (`impl_spec.md` §6 names Neo4j/
-  `scry_engine_bolt_sips` as the eventual day-one product for this
+  structure, not a real backing adapter (Neo4j/
+  `scry_engine_bolt_sips` is the eventual day-one product for this
   kind, but that's a real, separate future increment; this package's
   own README/CHANGELOG have the full "why no `scry_engine_*` package
   this round" reasoning, the same one `scry_document`'s own `Conn`

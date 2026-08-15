@@ -58,8 +58,7 @@ defmodule Scry.Graph.MixProject do
       # its own grammar fragment against core's own unanalyzed grammar
       # (Scry.Core.Grammar.compile_unanalyzed/0, Scry.Core.GrammarCompose.
       # merge/2), so it's the real dependency, not test-only. Switch to
-      # a `~> x.y` Hex requirement once scry_core is actually published
-      # (impl_spec.md's own dependency-versions convention).
+      # a `~> x.y` Hex requirement once scry_core is actually published.
       {:scry_core, path: "../scry_core"},
 
       # === ICHOR (grammar compiler) ===
@@ -116,7 +115,7 @@ defmodule Scry.Graph.MixProject do
   end
 
   defp description do
-    "The graph kind for Scry (lang_spec.md §8.1) -- grammar fragment and composition against " <>
+    "The graph kind for Scry -- grammar fragment and composition against " <>
       "scry_core for VIA/SHORTEST/BACKWARD/HOPS/PATH, plus a real Scry.Graph.Executor."
   end
 

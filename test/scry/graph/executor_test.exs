@@ -4,7 +4,7 @@ defmodule Scry.Graph.ExecutorTest do
   alone only proves these constructs parse into the right AST; this
   file proves `Scry.Graph.Executor.run/3` actually interprets them
   correctly against a real (if hand-built) graph, including the
-  `lang_spec.md` §8.1 worked example run for real, not just traced by
+  §8.1 worked example run for real, not just traced by
   hand.
   """
 
@@ -366,7 +366,7 @@ defmodule Scry.Graph.ExecutorTest do
     end
   end
 
-  describe "the lang_spec.md §8.1 worked example, run for real" do
+  describe "the §8.1 worked example, run for real" do
     test "two sibling VIA blocks, SHORTEST/HOPS/WHERE/ORDER BY/LIMIT/PATH, exactly as the spec's own query reads" do
       query_text = ~s"""
       SELECT Person WHERE name = "Alice" {

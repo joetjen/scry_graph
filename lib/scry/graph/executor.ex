@@ -1,7 +1,7 @@
 defmodule Scry.Graph.Executor do
   @moduledoc """
   Runs a parsed graph query against a `Scry.Graph.Conn.t()` --
-  interprets `VIA`/`PATH` (lang_spec.md §8.1), neither of which `Scry.
+  interprets `VIA`/`PATH`, neither of which `Scry.
   Core.Executor`/`Scry.Core.QueryOps` has any notion of.
 
   **Why this can't be a pure AST-rewrite-then-delegate pass the way
@@ -31,9 +31,9 @@ defmodule Scry.Graph.Executor do
       Correlation always resolves against the *original, top-level*
       query's own source name, even when this recurses into a `VIA`'s
       own inner body -- correlating to anything else from inside a
-      `VIA`'s own nested body is a real, stated scope limit (lang_spec.md/
-      impl_spec.md define no correlation semantics for that position at
-      all), not silently wrong.
+      `VIA`'s own nested body is a real, stated scope limit (no
+      correlation semantics are defined for that position at all), not
+      silently wrong.
     * `VIA <edge> [modifiers] { body }`: reads the current row's own
       `"id"` field (required on every node -- `Scry.Graph.Conn`'s own
       moduledoc has the full reasoning), enumerates every *simple*
@@ -41,7 +41,7 @@ defmodule Scry.Graph.Executor do
       avoidance) reachable via `edge`-named adjacency at every depth in
       `hops` (default `{1, 1}` when `HOPS` is omitted, matching
       Cypher's own default-one-hop convention -- the graph kind's own
-      namesake reference language, lang_spec.md §11), `BACKWARD`
+      namesake reference language), `BACKWARD`
       switching to incoming edges. `SHORTEST` keeps only the minimum-
       depth path(s) per reached node. `WHERE`/`ORDER BY` are evaluated
       against each *candidate end node's own raw row* (before `body`'s
@@ -66,7 +66,7 @@ defmodule Scry.Graph.Executor do
     * **More than one `VIA` in the same body projects under `"via"` if
       it's the only one, or `"via_1"`/`"via_2"`/... (order of
       appearance) if there's more than one** -- confirmed necessary,
-      not a hypothetical: lang_spec.md's own §8.1 worked example uses
+      not a hypothetical: the §8.1 worked example uses
       the *same* edge name (`knows`) twice in one body with different
       modifiers, so the edge name itself can't be the output key
       without silently overwriting one occurrence. Each value is a
@@ -219,8 +219,8 @@ defmodule Scry.Graph.Executor do
   # top-level* query's own source name, unchanged as this recurses into
   # a `VIA`'s own inner body -- correlating a nested `SELECT` inside a
   # `VIA` body to anything other than the top-level source is a real,
-  # stated scope limit (lang_spec.md/impl_spec.md define no correlation
-  # semantics for that position at all), the same limit `scry_document`'s
+  # stated scope limit (no correlation semantics are defined for that
+  # position at all), the same limit `scry_document`'s
   # own identical fix already states for `PARENT`/`SIBLINGS`/`ANCESTORS`.
   defp project_body(row, body, id_index, edges, path_rows, conn, own_name, params) do
     {ordinary, has_path?, via_items} = partition_body(body)

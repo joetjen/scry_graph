@@ -3,7 +3,7 @@ defmodule Scry.Graph.Grammar do
   Compiles this package's own `priv/grammar.aether` fragment, merges it
   with core's own grammar (`Scry.Core.Grammar.compile_unanalyzed/0` +
   `Scry.Core.GrammarCompose.merge/2`), and analyzes the result --
-  `impl_spec.md` §4's own composition mechanics, exercised here by the
+  exercised here by the
   first real, shipped package to fill `body_item_ep1`'s EP1(b)
   block-opening shape for real (previously only fixture-tested in
   `scry_core`'s own `GrammarComposeTest`, standing in for this exact

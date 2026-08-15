@@ -1,7 +1,6 @@
 # scry_graph
 
-The `graph` kind for [Scry](https://github.com/joetjen/scry)
-(lang_spec.md §8.1) — a `scry_<kind>` package (impl_spec.md §2), the
+The `graph` kind for Scry — a `scry_<kind>` package, the
 first real, shipped package to fill `body_item_ep1`'s EP1(b)
 block-opening shape for real (previously only fixture-tested in
 `scry_core`'s own `GrammarComposeTest`'s `@graph_like_fragment`,
@@ -11,11 +10,11 @@ EP1(d) "value pseudo-field" shape, meaningful only inside a `VIA` body.
 ## Scope and two real findings from building this
 
 **No traversal execution semantics are specified anywhere in either
-spec** — the same category of gap `DEEP` had. `lang_spec.md` §8.1
+spec** — the same category of gap `DEEP` had. §8.1
 gives only syntax (`VIA <edge> [SHORTEST] [BACKWARD] [HOPS <a>-<b>]
 [WHERE <predicate>] [DISTINCT] [ORDER BY ...] [LIMIT ... [OFFSET
 ...]] { <body> }`) and one non-traversing example; no data model
-(node/edge/adjacency) is defined anywhere — `lang_spec.md` explicitly
+(node/edge/adjacency) is defined anywhere — it explicitly
 punts "edge" to "backend-only knowledge." Decided directly with this
 repo's own maintainer, not inferred: `PATH` projects as the ordered
 list of full node rows for that specific traversal, start through end
@@ -33,7 +32,7 @@ callback receives the whole graph `VIA` needs.
 
 **More than one `VIA` in the same body projects under `"via"` (single
 occurrence) or `"via_1"`/`"via_2"`/... (order of appearance, two or
-more)** — confirmed necessary, not hypothetical: `lang_spec.md`'s own
+more)** — confirmed necessary, not hypothetical: the
 §8.1 worked example uses the *same* edge name (`knows`) twice in one
 body with different modifiers, so the edge name itself can't be the
 output key without silently overwriting one occurrence.
@@ -42,11 +41,10 @@ output key without silently overwriting one occurrence.
 `GROUP BY` (an aggregated row no longer corresponds to one specific
 node) and `%Scry.Core.CombinedQuery{}` (`UNION`/etc.) both return a
 clear `{:error, {:unsupported, ...}}`. A real backing adapter (Neo4j/
-`scry_engine_bolt_sips`, per `impl_spec.md` §6) is a separate, future
+`scry_engine_bolt_sips`) is a separate, future
 increment — no real product motivates one yet.
 
-Source: <https://github.com/joetjen/scry_graph>. Specs live in the
-separate [`scry`](https://github.com/joetjen/scry) repository; the
+Source: <https://github.com/joetjen/scry_graph>. The
 composition machinery this composes against lives in
 [`scry_core`](https://github.com/joetjen/scry_core).
 
@@ -88,7 +86,7 @@ Every node **must have a string `"id"` field** — `VIA` needs a stable
 way to look a target node back up regardless of which `source` it
 lives under; `edges` is keyed by that same id. `HOPS` defaults to
 `{1, 1}` (exactly one hop) when omitted, matching Cypher's own default
-— the graph kind's own namesake reference language (lang_spec.md §11).
+— the graph kind's own namesake reference language.
 Cycles are handled by excluding a node already visited within the
 *same* path — a real cycle in the graph terminates the traversal
 instead of looping forever, without needing `HOPS` to bound it (though

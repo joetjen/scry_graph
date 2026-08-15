@@ -4,7 +4,7 @@ defmodule Scry.Graph.Actions do
   into a `%Scry.Core.Query{}`, the exact same target `Scry.Core.Actions`
   produces alone -- this module owns exactly the rules `priv/grammar.
   aether` adds (`body_item_ep1`/`via_item`/`path_item`/`shortest_clause`/
-  `backward_clause`/`hops_clause`, lang_spec.md §8.1's `VIA`/`PATH`) and
+  `backward_clause`/`hops_clause`, §8.1's `VIA`/`PATH`) and
   delegates every other rule/token straight through to `Scry.Core.
   Actions`'s own functions, the same delegation-not-composition shape
   `scry_time_series`/`scry_document`'s own identical modules already
@@ -46,7 +46,7 @@ defmodule Scry.Graph.Actions do
   def handle_rule(:body_item_ep1, %{via_item: cap}, ctx), do: cap.eval.(ctx)
   def handle_rule(:body_item_ep1, %{path_item: cap}, ctx), do: cap.eval.(ctx)
 
-  # lang_spec.md §8.1: `VIA <edge> [SHORTEST] [BACKWARD] [HOPS <a>-<b>]
+  # §8.1: `VIA <edge> [SHORTEST] [BACKWARD] [HOPS <a>-<b>]
   # [WHERE <predicate>] [DISTINCT] [ORDER BY ...] [LIMIT ... [OFFSET
   # ...]] { <body> }`. `where_clause`/`distinct_clause`/`order_by_clause`/
   # `limit_clause` are core's own real productions/handlers, reused

@@ -1,7 +1,7 @@
 defmodule Scry.Graph do
   @moduledoc """
-  The `graph` kind for [Scry](https://github.com/joetjen/scry)
-  (lang_spec.md §8.1) -- `VIA <edge> [SHORTEST] [BACKWARD] [HOPS
+  The `graph` kind for Scry
+  -- `VIA <edge> [SHORTEST] [BACKWARD] [HOPS
   <a>-<b>] [WHERE <predicate>] [DISTINCT] [ORDER BY ...] [LIMIT ...
   [OFFSET ...]] { <body> }` and `PATH` only. This package's own
   README/CHANGELOG have the full scope reasoning.

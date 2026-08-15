@@ -3,8 +3,8 @@ defmodule Scry.Graph.GrammarParityTest do
   A permanent regression guard for the equivalence between `Grammar.VM`
   (interpreted) and `Scry.Graph.Grammar.Compiled` (native codegen) for
   the *merged* core+graph grammar specifically -- composition, not just
-  a single grammar file, is the part `impl_spec.md` itself flags as
-  most likely to surface a real divergence. See `scry_core`'s own
+  a single grammar file, is the part most likely to surface a real
+  divergence. See `scry_core`'s own
   identical test for the single-grammar case, and `scry_time_series`'/
   `scry_document`'s own identical tests for the one/two-extension-point
   cases.
@@ -32,7 +32,7 @@ defmodule Scry.Graph.GrammarParityTest do
     {"a plain query with no VIA/PATH at all", "SELECT users { name }"},
     {"PATH alone inside VIA", "SELECT users { via knows { path } }"},
     {"VIA nested inside VIA", "SELECT users { via knows { via likes { id } } }"},
-    {"the lang_spec.md §8.1 worked example",
+    {"the §8.1 worked example",
      ~s"""
      SELECT Person WHERE name = "Alice" {
          VIA knows SHORTEST HOPS 1-5 WHERE name = "Bob" { PATH },

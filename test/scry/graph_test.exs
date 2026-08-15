@@ -28,7 +28,7 @@ defmodule Scry.GraphTest do
     assert q.select == [{:field, ["name"]}]
   end
 
-  describe "VIA's own modifier chain, lang_spec.md §8.1" do
+  describe "VIA's own modifier chain, §8.1" do
     test "SHORTEST alone" do
       assert {:ok, %Query{} = q} = Scry.Graph.parse("SELECT users { via knows SHORTEST { id } }")
       assert {:variant, {:via, ["knows"], opts, _}} = hd(q.select)
@@ -79,7 +79,7 @@ defmodule Scry.GraphTest do
       assert opts.offset == 2
     end
 
-    test "every modifier combined, in the fixed order lang_spec.md §8.1 specifies" do
+    test "every modifier combined, in the fixed order §8.1 specifies" do
       assert {:ok, %Query{} = q} =
                Scry.Graph.parse(
                  "SELECT users { via knows SHORTEST BACKWARD HOPS 1-3 WHERE age > 1 DISTINCT ORDER BY age LIMIT 2 OFFSET 1 { id } }"
@@ -99,7 +99,7 @@ defmodule Scry.GraphTest do
              }
     end
 
-    test "group by/having do not apply to VIA itself, per lang_spec.md's own §8.1 prose -- neither is even grammar-reachable inside VIA's own modifier chain" do
+    test "group by/having do not apply to VIA itself, per its own §8.1 prose -- neither is even grammar-reachable inside VIA's own modifier chain" do
       assert {:error, _} =
                Scry.Graph.parse("SELECT users { via knows GROUP BY id { id } }")
     end

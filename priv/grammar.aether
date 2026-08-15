@@ -6,9 +6,9 @@
 ; `mix run priv/gen/generate_compiled_grammar.exs` and re-run the test
 ; suite; never hand-edit the generated file itself.
 ;
-; scry_graph's own grammar fragment (impl_spec.md §4) -- fills core's
+; scry_graph's own grammar fragment -- fills core's
 ; `body_item_ep1` extension point only (no `select_ep1a` fill this
-; round) with lang_spec.md §8.1's `VIA <edge> [modifiers] { <body> }`
+; round) with §8.1's `VIA <edge> [modifiers] { <body> }`
 ; (an EP1(b) block-opening construct) and `PATH` (an EP1(d) "value
 ; pseudo-field," meaningful only inside a `VIA` body). `VIA`'s own
 ; shape is the exact one `Scry.Core.GrammarComposeTest`'s own
@@ -42,9 +42,9 @@ TRIVIA  := (SPACE | COMMENT)*
 ; productions (`WHERE <predicate>`, `DISTINCT`, `ORDER BY ...`,
 ; `LIMIT <n> [OFFSET <n>]`) -- reused verbatim, not reimplemented, since
 ; `via`'s own modifier chain shares this exact syntax with core's own
-; `select` (lang_spec.md §8.1: "same rule as §6"). `group by`/`having`/
+; `select` (§8.1: "same rule as §6"). `group by`/`having`/
 ; an EP1(a) modifier (`last`/`deep`) deliberately do NOT apply to `via`
-; itself (lang_spec.md's own §8.1 prose says so directly) -- only
+; itself (its own §8.1 prose says so directly) -- only
 ; `WHERE`/`DISTINCT`/`ORDER BY`/`LIMIT` are referenced here.
 ;
 ; `Scry.Graph.Actions`' own `via_item` handler tags the result `{:via,
@@ -73,7 +73,7 @@ via_item := KW_VIA edge:path
             where_clause? distinct_clause? order_by_clause? limit_clause?
             LBRACE inner:body_list RBRACE
 
-; `PATH` -- lang_spec.md §8.1's EP1(d) "value pseudo-field," a bare
+; `PATH` -- §8.1's EP1(d) "value pseudo-field," a bare
 ; keyword with no arguments (the same shape `DEEP` has, `scry_document`'s
 ; own precedent) -- meaningful only inside an enclosing `VIA` body;
 ; `Scry.Graph.Executor` returns a clear error if it's ever used outside
