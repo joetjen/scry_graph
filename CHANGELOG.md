@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Licensed under the Apache License 2.0 (`Apache-2.0`); it was MIT.
+
 ### Fixed
 
 - **A nested `%Scry.Core.Query{}` body item (Scry's own `JOIN` equivalent) crashed outright, with or without `VIA`/`PATH` in the same body** -- found via the identical gap already found and fixed in `scry_document`'s own, structurally identical executor, building `scry_docgraph`. `Scry.Core.QueryOps.run_flat/3` is explicitly "flat" and genuinely has no clause for a bare nested `%Scry.Core.Query{}` body item (a real `FunctionClauseError`, confirmed); the old "no pseudo items" fast path handed a query straight to `run_flat/3` completely unmodified, so *any* query combining a nested `SELECT` with anything -- even nothing graph-specific at all -- crashed. Fixed via `scry_core`'s new `Scry.Core.QueryOps.resolve_correlated_nested/5`, called with a `fetch_fn` that recurses back into this module's own `run/3` (so a nested `SELECT` may itself contain another nested `SELECT`, or this package's own `VIA`/`PATH`, fully recursively). Correlation always resolves against the *original, top-level* query's own source name, even when this recurses into a `VIA`'s own inner body -- a real, stated scope limit, not silently wrong.
